@@ -1,6 +1,6 @@
 name: tsundere
 on:
-  # Google Apps Script (ci/tsundere_trigger.gs) gọi mỗi 30 phút (cả ngày lẫn đêm):
+  # Google Apps Script (ci/tsundere_trigger.gs) gọi mỗi 1 giờ:
   #   POST /repos/<owner>/<repo>/dispatches  {"event_type":"drive-new-file"}
   repository_dispatch:
     types: [drive-new-file]
