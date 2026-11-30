@@ -32,16 +32,6 @@ jobs:
           curl -fL -o lightpanda https://github.com/lightpanda-io/browser/releases/download/nightly/lightpanda-x86_64-linux
           chmod +x lightpanda
 
-      - name: Tạo link_unique.txt (từ secret LINK_UNIQUE)
-        env:
-          LINK_UNIQUE: ${{ secrets.LINK_UNIQUE }}
-        run: |
-          if [ -z "$LINK_UNIQUE" ]; then
-            echo "::error::Chưa đặt secret LINK_UNIQUE (Settings > Secrets and variables > Actions)"
-            exit 1
-          fi
-          printf '%s\n' "$LINK_UNIQUE" > link_unique.txt
-
       - name: Tạo token.json
         env:
           TOKEN_JSON: ${{ secrets.TOKEN_JSON }}

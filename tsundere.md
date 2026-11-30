@@ -14,9 +14,7 @@ Cấu trúc: `src/baka_noi_mang.rs` (client CDP), `thu_gom_tsundere.rs` (bắt p
 `viet_ra_cho_cau_thoi.rs` (bảng HTML), `drive_dau_phai_vi_cau.rs` (Drive REST), `tai_ho_dung_hieu_lam.rs` (tải video), `lam_het_roi_do_ngoc.rs` (quét + tải video mới), `main.rs` (CLI).
 `ci/tsundere_trigger.gs` là Google Apps Script (JavaScript, chạy trên Google) nên giữ nguyên.
 
-## link_unique là SECRET
+## link_unique
 
-`link_unique.txt` (danh sách link tài khoản) **không được commit** (đã nằm trong `.gitignore`).
-- Chạy local: tự tạo `link_unique.txt` cạnh chỗ chạy.
-- GitHub Actions: vào *Settings → Secrets and variables → Actions → New repository secret*,
-  tên `LINK_UNIQUE`, dán toàn bộ nội dung file (mỗi link một dòng). Workflow sẽ tự ghi ra `link_unique.txt` khi chạy.
+`link_unique.txt` (danh sách link tài khoản, mỗi link một dòng) nằm ngay trong repo, workflow đọc thẳng file này.
+Muốn đổi danh sách thì sửa file rồi commit.
