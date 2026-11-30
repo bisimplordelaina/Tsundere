@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kết quả Tsundere</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;margin:0;padding:24px;background:#f5f5f7;color:#1d1d1f}
+h1{font-size:20px;margin:0 0 4px} .hint{color:#666;font-size:14px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;max-width:1100px;background:#fff;border-radius:8px;overflow:hidden}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid #eee;font-size:15px}
+th{background:#fafafa;font-size:13px;color:#666}
+.name{color:#0b57d0;cursor:pointer;font-weight:600;display:inline-block;padding:4px 2px;-webkit-tap-highlight-color:rgba(11,87,208,.25);touch-action:manipulation} .name:hover{text-decoration:underline}
+.copied{background:#e6f4ea} .copied .name{color:#137333}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#202124;color:#fff;
+padding:10px 18px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+.nm{font:inherit;font-weight:600;color:#0b57d0;border:1px solid #ddd;border-radius:6px;padding:6px 8px;width:11em;max-width:45vw;background:#fff}
+.cp{font-size:14px;padding:7px 12px;margin-left:6px;border:0;border-radius:6px;background:#0b57d0;color:#fff;touch-action:manipulation}
+.cp:active{background:#0842a0}
+.copied .cp{background:#137333}
+#manual{display:none;position:fixed;left:0;right:0;bottom:0;background:#fff;padding:14px;box-shadow:0 -2px 12px rgba(0,0,0,.25);z-index:30}
+#manual textarea{width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:6px}
+#manual button{margin-top:8px;font-size:15px;padding:6px 14px}
+</style></head><body>
+<h1>Kết quả Tsundere</h1>
+<div class="hint">Bấm nút <b>Sao chép</b> cạnh tên tác giả (hoặc chạm vào ô tên rồi giữ để chép tay). Cập nhật lúc __TIME__ · __COUNT__ tài khoản</div>
+<table><thead><tr><th>#</th><th>Tác giả</th><th>Tên tác giả</th><th>Hạng</th><th>Hạng giờ</th><th>Tim</th><th>Hạng tim</th><th>Video mới nhất</th></tr></thead>
+<tbody>
+__ROWS__
+</tbody></table>
+<div id="toast"></div>
+<div id="manual"><div>Máy chặn tự sao chép — chữ đã được chọn sẵn, hãy giữ ngón tay rồi chọn <b>Sao chép</b>:</div>
+<textarea id="mt" rows="2"></textarea><br><button id="mc">Đóng</button></div>
+<script>
+var timer;
+function toast(m){var b=document.getElementById("toast");b.textContent=m;b.classList.add("show");clearTimeout(timer);timer=setTimeout(function(){b.classList.remove("show");},2200);}
+function pick(inp){inp.focus();inp.select();try{inp.setSelectionRange(0,inp.value.length);}catch(e){}}
+function copyFrom(inp,tr){
+  var t=inp.value,ok=false;
+  pick(inp);                                        /* ô tên thật, đang hiện trên màn hình -> Android cho chép */
+  try{ok=document.execCommand("copy");}catch(e){ok=false;}
+  function fin(good){
+    if(good){tr.classList.add("copied");toast("Đã sao chép: "+t);}
+    else{pick(inp);toast("Chữ đã được chọn sẵn: giữ ngón tay rồi chọn Sao chép");}
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(function(){fin(true);},function(){fin(ok);});
+  }else{fin(ok);}
+}
+document.querySelectorAll("tr").forEach(function(tr){
+  var inp=tr.querySelector(".nm"),btn=tr.querySelector(".cp");
+  if(!inp||!btn)return;
+  btn.addEventListener("click",function(ev){ev.preventDefault();copyFrom(inp,tr);});
+  inp.addEventListener("click",function(){pick(inp);});
+});
+</script></body></html>
