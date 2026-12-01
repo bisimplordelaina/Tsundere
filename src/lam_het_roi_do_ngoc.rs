@@ -242,11 +242,11 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
                         }
                         let (name, text) = info_parts(cands[aid], aid);
                         let r = match infos.get(aid) {
-                            Some((_, old)) if *old == name => {
+                            Some((_, old, _)) if *old == name => {
                                 same += 1;
                                 continue;
                             }
-                            Some((id, _)) => drive.update_text(id, &name, &text),
+                            Some((id, _, created)) => drive.update_text(id, &name, &text, created),
                             None => drive.upload_text(fid_folder, &name, &text, aid).map(|_| ()),
                         };
                         match r {

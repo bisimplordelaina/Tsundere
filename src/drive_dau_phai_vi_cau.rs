@@ -344,7 +344,7 @@ impl Drive {
         let mut page: Option<String> = None;
         loop {
             let q = format!("'{}' in parents and trashed=false", folder_id);
-            let res = self.list(&q, "nextPageToken, files(id,name,appProperties)", 1000, page.as_deref())?;
+            let res = self.list(&q, "nextPageToken, files(id,name,createdTime,appProperties)", 1000, page.as_deref())?;
             if let Some(files) = res["files"].as_array() {
                 for f in files {
                     let props = &f["appProperties"];
@@ -394,12 +394,12 @@ impl Drive {
     }
 
     /// aweme_id -> (id file, tên file) của các file txt thông tin do chương trình tạo trong thư mục.
-    pub fn info_files(&mut self, folder_id: &str) -> Result<HashMap<String, (String, String)>> {
+    pub fn info_files(&mut self, folder_id: &str) -> Result<HashMap<String, (String, String, String)>> {
         let mut out = HashMap::new();
         let mut page: Option<String> = None;
         loop {
             let q = format!("'{}' in parents and trashed=false and mimeType='text/plain'", folder_id);
-            let res = self.list(&q, "nextPageToken, files(id,name,appProperties)", 1000, page.as_deref())?;
+            let res = self.list(&q, "nextPageToken, files(id,name,createdTime,appProperties)", 1000, page.as_deref())?;
             if let Some(files) = res["files"].as_array() {
                 for f in files {
                     if let Some(a) = f["appProperties"]["info_for"].as_str() {
@@ -408,8 +408,9 @@ impl Drive {
                         }
                         let id = f["id"].as_str().unwrap_or("").to_string();
                         let name = f["name"].as_str().unwrap_or("").to_string();
+                        let created = f["createdTime"].as_str().unwrap_or("").to_string();
                         if !id.is_empty() {
-                            out.insert(a.to_string(), (id, name));
+                            out.insert(a.to_string(), (id, name, created));
                         }
                     }
                 }
@@ -422,9 +423,14 @@ impl Drive {
     }
 
     /// Đổi tên + ghi đè nội dung file txt trong MỘT lần gọi.
-    pub fn update_text(&mut self, id: &str, new_name: &str, text: &str) -> Result<()> {
+    /// `keep_time` = createdTime của file (RFC 3339): đặt lại modifiedTime về mốc đó để file txt không bị đẩy lên đầu
+    /// danh sách "ngày sửa đổi" và vẫn nằm cạnh video (video và txt được tạo sát nhau).
+    pub fn update_text(&mut self, id: &str, new_name: &str, text: &str, keep_time: &str) -> Result<()> {
         let boundary = "tsundere_check_boundary_7f3a9c";
-        let meta = json!({"name": new_name});
+        let mut meta = json!({"name": new_name});
+        if !keep_time.is_empty() {
+            meta["modifiedTime"] = json!(keep_time);
+        }
         let mut body: Vec<u8> = Vec::new();
         body.extend_from_slice(
             format!("--{}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{}\r\n", boundary, meta).as_bytes(),
