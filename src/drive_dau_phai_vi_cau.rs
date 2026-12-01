@@ -423,13 +423,13 @@ impl Drive {
     }
 
     /// Đổi tên + ghi đè nội dung file txt trong MỘT lần gọi.
-    /// `keep_time` = createdTime của file (RFC 3339): đặt lại modifiedTime về mốc đó để file txt không bị đẩy lên đầu
+    /// `moc_cu_dung_dong_vao` = createdTime của file (RFC 3339): đặt lại modifiedTime về mốc đó để file txt không bị đẩy lên đầu
     /// danh sách "ngày sửa đổi" và vẫn nằm cạnh video (video và txt được tạo sát nhau).
-    pub fn update_text(&mut self, id: &str, new_name: &str, text: &str, keep_time: &str) -> Result<()> {
+    pub fn sua_txt_chu_khong_phai_thich(&mut self, id: &str, new_name: &str, text: &str, moc_cu_dung_dong_vao: &str) -> Result<()> {
         let boundary = "tsundere_check_boundary_7f3a9c";
         let mut meta = json!({"name": new_name});
-        if !keep_time.is_empty() {
-            meta["modifiedTime"] = json!(keep_time);
+        if !moc_cu_dung_dong_vao.is_empty() {
+            meta["modifiedTime"] = json!(moc_cu_dung_dong_vao);
         }
         let mut body: Vec<u8> = Vec::new();
         body.extend_from_slice(

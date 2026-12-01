@@ -246,7 +246,7 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
                                 same += 1;
                                 continue;
                             }
-                            Some((id, _, created)) => drive.update_text(id, &name, &text, created),
+                            Some((id, _, created)) => drive.sua_txt_chu_khong_phai_thich(id, &name, &text, created),
                             None => drive.upload_text(fid_folder, &name, &text, aid).map(|_| ()),
                         };
                         match r {
