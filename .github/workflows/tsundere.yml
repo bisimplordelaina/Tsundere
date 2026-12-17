@@ -1,7 +1,5 @@
 name: tsundere
 on:
-  # Google Apps Script (ci/tsundere_trigger.gs) gọi mỗi 1 giờ:
-  #   POST /repos/<owner>/<repo>/dispatches  {"event_type":"drive-new-file"}
   repository_dispatch:
     types: [drive-new-file]
   workflow_dispatch:
@@ -20,11 +18,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Lấy file đã biên dịch
+        id: bin
+        uses: actions/cache@v4
+        with:
+          path: target/release/tsundere
+          key: tsundere-bin-${{ runner.os }}-${{ hashFiles('src/**', 'Cargo.toml', 'Cargo.lock') }}
 
-      - uses: Swatinem/rust-cache@v2
+      - if: steps.bin.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - if: steps.bin.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
 
       - name: Biên dịch
+        if: steps.bin.outputs.cache-hit != 'true'
         run: cargo build --release
 
       - name: Tải Lightpanda
@@ -38,7 +46,7 @@ jobs:
         run: printf '%s' "$TOKEN_JSON" > token.json
 
       - name: Chạy
-        run: ./target/release/tsundere link_unique.txt --lp-path ./lightpanda --workers 3 --min-time 3 --max-hours 0.2 --sort time --timeout 10 --require-drive --download-video --dl-minutes 10
+        run: ./target/release/tsundere link_unique.txt --lp-path ./lightpanda --workers 3 --min-time 3 --max-hours 0.2 --sort time --timeout 10 --require-drive --download-video --dl-minutes 10 --max-age-hours 14
 
       - name: Lưu bản sao kết quả
         if: always()
