@@ -95,7 +95,7 @@ struct Args {
     /// id thư mục srtpx/in (mặc định đọc biến SRTPX_IN_FOLDER_ID)
     #[arg(long, env = "SRTPX_IN_FOLDER_ID", default_value = "")]
     srtpx_in_id: String,
-    /// tải cả video không liên quan Genshin (mặc định chỉ tải video có tag/tiêu đề Genshin)
+    /// tải cả video ngoài Genshin/HSR/ZZZ (vào sandrone); mặc định chỉ tải video của 3 game
     #[arg(long)]
     all_videos: bool,
     /// chỉ tải video đăng trong N giờ gần đây (mặc định 24 = 1 ngày; 0 = không giới hạn)
