@@ -46,7 +46,7 @@ jobs:
         run: printf '%s' "$TOKEN_JSON" > token.json
 
       - name: Chạy
-        run: ./target/release/tsundere link_unique.txt --lp-path ./lightpanda --workers 3 --min-time 3 --max-hours 0.2 --sort time --timeout 10 --require-drive --download-video --dl-minutes 10 --max-age-hours 14
+        run: ./target/release/tsundere link_unique.txt --lp-path ./lightpanda --workers 6 --min-time 0 --max-hours 0.2 --sort time --timeout 10 --require-drive --download-video --dl-minutes 10 --max-age-hours 14
 
       - name: Lưu bản sao kết quả
         if: always()
