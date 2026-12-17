@@ -72,8 +72,40 @@ const GENSHIN_KEYS: &[&str] = &[
     "奥兹", "夏洛蒂", "夏沃蕾", "娜维娅", "克洛琳德", "阿蕾奇诺", "千织", "嘉明", "闲云",
 ];
 
-/// Có liên quan Genshin không (dựa vào tiêu đề/mô tả kèm hashtag).
-pub fn is_genshin(text: &str) -> bool {
+/// Honkai: Star Rail (tên game + tên nhân vật ít bị trùng nghĩa).
+const HSR_KEYS: &[&str] = &[
+    "崩坏星穹铁道", "星穹铁道", "崩铁", "星铁", "star rail", "starrail", "#hsr", "流萤", "知更鸟", "阮梅",
+    "黑天鹅", "卡芙卡", "银狼", "三月七", "丹恒", "姬子", "开拓者", "飞霄", "遐蝶", "阿格莱雅", "缇宝",
+    "风堇", "昔涟", "白厄", "万敌", "刻律德菈", "海瑟音", "赛飞儿", "藿藿", "符玄", "镜流", "景元",
+];
+
+/// Zenless Zone Zero.
+const ZZZ_KEYS: &[&str] = &[
+    "绝区零", "zenless", "#zzz", "星见雅", "艾莲", "朱鸢", "仪玄", "叶瞬光", "安比", "妮可", "猫又",
+    "耀嘉音", "伊芙琳", "薇薇安", "柏妮思", "绳匠",
+];
+
+/// Thư mục Drive cho từng game (Genshin giữ 'sandrone' như cũ).
+pub const GAME_FOLDERS: [&str; 3] = ["sandrone", "hsr", "zzz"];
+
+/// Video thuộc game nào -> chỉ số trong GAME_FOLDERS; None = không nhận ra.
+/// Ưu tiên tên game ghi rõ, sau đó tên nhân vật, cuối cùng mới tới tag chung (hoyo, mihoyo -> Genshin như cũ).
+pub fn detect_game(text: &str) -> Option<usize> {
     let low = text.to_lowercase();
-    GENSHIN_KEYS.iter().any(|k| low.contains(*k))
+    let has = |keys: &[&str]| keys.iter().any(|k| low.contains(*k));
+    if has(&["绝区零", "zenless", "#zzz"]) {
+        Some(2)
+    } else if has(&["星穹铁道", "崩铁", "星铁", "star rail", "starrail", "#hsr"]) {
+        Some(1)
+    } else if has(&["原神", "genshin"]) {
+        Some(0)
+    } else if has(ZZZ_KEYS) {
+        Some(2)
+    } else if has(HSR_KEYS) {
+        Some(1)
+    } else if has(GENSHIN_KEYS) {
+        Some(0)
+    } else {
+        None
+    }
 }
