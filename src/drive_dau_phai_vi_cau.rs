@@ -17,6 +17,7 @@ pub struct Known {
     pub srtpx: String,
 }
 
+#[derive(Clone)]
 pub struct Drive {
     folder_name: String,
     token_path: PathBuf,
@@ -468,13 +469,4 @@ impl Drive {
                 None => return Ok(None),
             }
         }
-        Ok(if parent == "root" { None } else { Some(parent) })
-    }
-
-    /// Copy phía server (không tải lại video) sang srtpx/in, rồi bỏ cờ "pending" trên file gốc.
-    pub fn copy_to_srtpx(&mut self, file_id: &str, in_id: &str, name: &str) -> Result<()> {
-        self.copy_file(file_id, &json!({"name": name, "parents": [in_id]}), "id")?;
-        self.update_meta(file_id, &json!({"appProperties": {"srtpx": "done"}}))?;
-        Ok(())
-    }
-}
+        Ok(if parent == "root" { None } else { So
