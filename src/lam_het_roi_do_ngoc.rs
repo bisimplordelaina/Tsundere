@@ -148,6 +148,14 @@ fn info_parts(rw: &Row, aid: &str) -> (String, String) {
     (name, format!("{} | {}\n", ago, likes))
 }
 
+/// Giờ đăng video dạng RFC 3339 (rỗng nếu không rõ).
+fn post_time(rw: &Row) -> String {
+    chrono::DateTime::from_timestamp(rw.latest_ts, 0)
+        .filter(|_| rw.latest_ts > 0)
+        .map(|t| t.to_rfc3339())
+        .unwrap_or_default()
+}
+
 fn cut(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
@@ -307,8 +315,8 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
                 let dname = tai_ho_dung_hieu_lam::safe_name(&title, aid, None, Some(300), &author);
                 let desc = format!("{}\n{}\nhttps://www.douyin.com/video/{}", author, title, aid);
                 let mut g = drive_m.lock().unwrap();
-                let fid = g.upload_video(fid_folder, &path, &dname, aid, &desc, in_id.is_some())?;
-                if let Err(ex) = g.upload_text(fid_folder, &txt_name, &info_txt, aid) {
+                let fid = g.upload_video(fid_folder, &path, &dname, aid, &desc, in_id.is_some(), &post_time(rw))?;
+                if let Err(ex) = g.upload_text(fid_folder, &txt_name, &info_txt, aid, &post_time(rw)) {
                     println!("[VIDEO] Upload {} lỗi: {}", txt_name, cut(&ex.to_string(), 120));
                 }
                 if let Some(inid) = &in_id {
@@ -397,13 +405,17 @@ fn update_info_files(
                     while !stopped() && t_up.elapsed().as_secs_f64() <= 180.0 {
                         let Some(&aid) = aids.get(next.fetch_add(1, Ordering::SeqCst)) else { break };
                         let (name, text) = info_parts(cands[aid], aid);
+                        let posted = post_time(cands[aid]);
                         let r = match infos.get(aid) {
                             Some((_, old, _)) if *old == name => {
                                 same.fetch_add(1, Ordering::Relaxed);
                                 continue;
                             }
-                            Some((id, _, created)) => d.sua_txt_chu_khong_phai_thich(id, &name, &text, created),
-                            None => d.upload_text(folder, &name, &text, aid).map(|_| ()),
+                            Some((id, _, created)) => {
+                                let moc = if posted.is_empty() { created } else { &posted };
+                                d.sua_txt_chu_khong_phai_thich(id, &name, &text, moc)
+                            }
+                            None => d.upload_text(folder, &name, &text, aid, &posted).map(|_| ()),
                         };
                         match r {
                             Ok(()) => {
