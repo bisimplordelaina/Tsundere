@@ -236,41 +236,6 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
                 }
             }
         }
-        // video đã có trên Drive: cập nhật lại file txt (số giờ/phút trước + số tim mới nhất)
-        for (i, fid_folder) in folder_ids.iter().enumerate() {
-            let t_up = Instant::now();
-            match drive.info_files(fid_folder) {
-                Ok(infos) => {
-                    let (mut upd, mut same, mut fail) = (0usize, 0usize, 0usize);
-                    for aid in &order {
-                        if folder_of.get(aid) != Some(&i) {
-                            continue;
-                        }
-                        if stopped() || t_up.elapsed().as_secs_f64() > 180.0 {
-                            break;
-                        }
-                        let (name, text) = info_parts(cands[aid], aid);
-                        let r = match infos.get(aid) {
-                            Some((_, old, _)) if *old == name => {
-                                same += 1;
-                                continue;
-                            }
-                            Some((id, _, created)) => drive.sua_txt_chu_khong_phai_thich(id, &name, &text, created),
-                            None => drive.upload_text(fid_folder, &name, &text, aid).map(|_| ()),
-                        };
-                        match r {
-                            Ok(()) => upd += 1,
-                            Err(ex) => {
-                                fail += 1;
-                                println!("[VIDEO] Cập nhật txt lỗi {}: {}", aid, cut(&ex.to_string(), 120));
-                            }
-                        }
-                    }
-                    println!("[VIDEO] File txt trong {}: cập nhật/tạo {}, không đổi {}, lỗi {}.", GAME_FOLDERS[i], upd, same, fail);
-                }
-                Err(ex) => println!("[VIDEO] Không đọc được file txt trên Drive: {}", cut(&ex.to_string(), 120)),
-            }
-        }
     } else {
         println!(
             "[VIDEO] Chưa nối Drive: chỉ so với file trong {} (máy ảo GitHub mỗi lần là máy mới -> sẽ tải lại tất cả).",
@@ -298,6 +263,7 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
     }
     if todo.is_empty() {
         println!("[VIDEO] Không có video mới. Đã có từ trước: {}.", skipped);
+        update_info_files(drive, &folder_ids, &folder_of, &order, &cands, opts.workers);
         return;
     }
     println!("[VIDEO] Cần tải {} video mới (đã có từ trước: {}).", todo.len(), skipped);
@@ -396,5 +362,68 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
     if in_id.is_some() {
         println!("[VIDEO] srtpx/in: copy được {}, lỗi {}.", c.in_ok, c.in_fail);
     }
+    // cập nhật txt SAU khi tải xong để không làm chậm việc tải video mới
+    let drive = drive_m.into_inner().unwrap();
+    update_info_files(drive, &folder_ids, &folder_of, &order, &cands, opts.workers);
 }
 
+
+/// Video đã có trên Drive: cập nhật tên/nội dung file txt (thời gian đăng + số tim), chạy song song.
+fn update_info_files(
+    drive: &mut Drive,
+    folder_ids: &[String],
+    folder_of: &HashMap<String, usize>,
+    order: &[String],
+    cands: &HashMap<String, &Row>,
+    workers: usize,
+) {
+    let t_up = Instant::now();
+    for (i, folder) in folder_ids.iter().enumerate() {
+        let infos = match drive.info_files(folder) {
+            Ok(v) => v,
+            Err(ex) => {
+                println!("[VIDEO] Không đọc được file txt trên Drive: {}", cut(&ex.to_string(), 120));
+                continue;
+            }
+        };
+        let aids: Vec<&String> = order.iter().filter(|a| folder_of.get(*a) == Some(&i)).collect();
+        let next = AtomicUsize::new(0);
+        let (upd, same, fail) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+        std::thread::scope(|s| {
+            for _ in 0..workers.max(1).min(aids.len()) {
+                let mut d = drive.clone(); // mỗi luồng một client riêng
+                let (infos, aids, next, upd, same, fail) = (&infos, &aids, &next, &upd, &same, &fail);
+                s.spawn(move || {
+                    while !stopped() && t_up.elapsed().as_secs_f64() <= 180.0 {
+                        let Some(&aid) = aids.get(next.fetch_add(1, Ordering::SeqCst)) else { break };
+                        let (name, text) = info_parts(cands[aid], aid);
+                        let r = match infos.get(aid) {
+                            Some((_, old, _)) if *old == name => {
+                                same.fetch_add(1, Ordering::Relaxed);
+                                continue;
+                            }
+                            Some((id, _, created)) => d.sua_txt_chu_khong_phai_thich(id, &name, &text, created),
+                            None => d.upload_text(folder, &name, &text, aid).map(|_| ()),
+                        };
+                        match r {
+                            Ok(()) => {
+                                upd.fetch_add(1, Ordering::Relaxed);
+                            }
+                            Err(ex) => {
+                                fail.fetch_add(1, Ordering::Relaxed);
+                                println!("[VIDEO] Cập nhật txt lỗi {}: {}", aid, cut(&ex.to_string(), 120));
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        println!(
+            "[VIDEO] File txt trong {}: cập nhật/tạo {}, không đổi {}, lỗi {}.",
+            GAME_FOLDERS[i],
+            upd.into_inner(),
+            same.into_inner(),
+            fail.into_inner()
+        );
+    }
+}
