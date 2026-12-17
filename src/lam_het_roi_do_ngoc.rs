@@ -1,4 +1,5 @@
 //! Quét một tài khoản qua Lightpanda (CDP) và tải video mới lên Drive.
+use crate::do_vo_dung_util::{detect_game, GAME_FOLDERS};
 use crate::baka_noi_mang::{Cdp, CdpError};
 use crate::thu_gom_tsundere::Collector;
 use crate::drive_dau_phai_vi_cau::{Drive, Known};
@@ -117,7 +118,7 @@ pub struct DlOpts {
     pub max: usize,
     pub srtpx_in: String,
     pub srtpx_in_id: String,
-    /// chỉ tải video có tag/tiêu đề liên quan Genshin
+    /// chỉ tải video nhận ra là Genshin / HSR / ZZZ
     pub genshin_only: bool,
     /// bỏ qua video đăng quá N giờ (0 = không giới hạn)
     pub max_age_hours: f64,
@@ -152,7 +153,7 @@ fn cut(s: &str, n: usize) -> String {
 }
 
 /// Với video mới nhất của mỗi tài khoản: cái nào CHƯA tải thì tải về (tên = tác giả - tiêu đề đầy đủ [ID]) và
-/// đưa lên Drive (thư mục con "sandrone"). "Đã tải" = đã có file trên Drive mang aweme_id đó (hoặc có trong video_dir).
+/// đưa lên Drive (thư mục con theo game: sandrone / hsr / zzz). "Đã tải" = đã có file trên Drive mang aweme_id đó (hoặc có trong video_dir).
 pub fn download_new_videos(rows: &[&Row], opts: &DlOpts, drive: &mut Drive) {
     let mut order: Vec<String> = Vec::new();
     let mut cands: HashMap<String, &Row> = HashMap::new();
@@ -182,21 +183,29 @@ pub fn download_new_videos(rows: &[&Row], opts: &DlOpts, drive: &mut Drive) {
         println!("[VIDEO] Không tạo được thư mục {}: {}", vdir.display(), e);
         return;
     }
-    let mut folder_id: Option<String> = None;
+    // thư mục Drive theo đúng thứ tự GAME_FOLDERS (rỗng = không dùng được Drive)
+    let mut folder_ids: Vec<String> = Vec::new();
     let mut known: HashMap<String, Known> = HashMap::new();
+    let mut folder_of: HashMap<String, usize> = HashMap::new(); // video đã có đang nằm ở thư mục nào
     let mut in_id: Option<String> = None;
     if drive.ok {
-        match drive.video_folder("sandrone") {
-            Ok(f) => match drive.known_ids(&f) {
-                Ok(k) => {
-                    folder_id = Some(f);
-                    known = k;
+        let read = (|| -> anyhow::Result<()> {
+            for (i, name) in GAME_FOLDERS.iter().enumerate() {
+                let f = drive.video_folder(name)?;
+                for (aid, info) in drive.known_ids(&f)? {
+                    folder_of.insert(aid.clone(), i);
+                    known.insert(aid, info);
                 }
-                Err(ex) => println!("[VIDEO] Không đọc được Drive ({}) -> chỉ so với file trong {}", cut(&ex.to_string(), 120), vdir.display()),
-            },
-            Err(ex) => println!("[VIDEO] Không đọc được Drive ({}) -> chỉ so với file trong {}", cut(&ex.to_string(), 120), vdir.display()),
+                folder_ids.push(f);
+            }
+            Ok(())
+        })();
+        if let Err(ex) = read {
+            folder_ids.clear();
+            known.clear();
+            println!("[VIDEO] Không đọc được Drive ({}) -> chỉ so với file trong {}", cut(&ex.to_string(), 120), vdir.display());
         }
-        if folder_id.is_some() && (!opts.srtpx_in_id.is_empty() || !opts.srtpx_in.is_empty()) {
+        if !folder_ids.is_empty() && (!opts.srtpx_in_id.is_empty() || !opts.srtpx_in.is_empty()) {
             if !opts.srtpx_in_id.is_empty() {
                 in_id = Some(opts.srtpx_in_id.clone());
             } else {
@@ -228,13 +237,13 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
             }
         }
         // video đã có trên Drive: cập nhật lại file txt (số giờ/phút trước + số tim mới nhất)
-        if let Some(fid_folder) = &folder_id {
+        for (i, fid_folder) in folder_ids.iter().enumerate() {
             let t_up = Instant::now();
             match drive.info_files(fid_folder) {
                 Ok(infos) => {
                     let (mut upd, mut same, mut fail) = (0usize, 0usize, 0usize);
                     for aid in &order {
-                        if !known.contains_key(aid) {
+                        if folder_of.get(aid) != Some(&i) {
                             continue;
                         }
                         if stopped() || t_up.elapsed().as_secs_f64() > 180.0 {
@@ -257,7 +266,7 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
                             }
                         }
                     }
-                    println!("[VIDEO] File txt của video đã có: cập nhật/tạo {}, không đổi {}, lỗi {}.", upd, same, fail);
+                    println!("[VIDEO] File txt trong {}: cập nhật/tạo {}, không đổi {}, lỗi {}.", GAME_FOLDERS[i], upd, same, fail);
                 }
                 Err(ex) => println!("[VIDEO] Không đọc được file txt trên Drive: {}", cut(&ex.to_string(), 120)),
             }
@@ -308,11 +317,14 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
         let r: anyhow::Result<()> = (|| {
             let (urls, title) = tai_ho_dung_hieu_lam::fetch_info(aid, ttwid.as_deref())?; // tiêu đề ĐẦY ĐỦ lấy từ trang chia sẻ
             let rw = cands[aid];
-            if opts.genshin_only && !crate::do_vo_dung_util::is_genshin(&title) && !crate::do_vo_dung_util::is_genshin(&rw.desc) {
+            // tiêu đề trước, không nhận ra thì xét thêm mô tả
+            let game = detect_game(&title).or_else(|| detect_game(&rw.desc));
+            if opts.genshin_only && game.is_none() {
                 counts.lock().unwrap().skip += 1;
-                println!("[VIDEO] BỎ QUA (không liên quan Genshin) {}", cut(&title, 60));
+                println!("[VIDEO] BỎ QUA (không phải Genshin/HSR/ZZZ) {}", cut(&title, 60));
                 return Ok(());
             }
+            let game = game.unwrap_or(0); // --all-videos: không nhận ra thì vào sandrone
             let author = crate::do_vo_dung_util::first_non_empty(&[rw.author.as_str(), rw.nickname.as_str(), rw.douyin_id.as_str()])
                 .trim()
                 .to_string();
@@ -325,7 +337,7 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
             if let Err(ex) = std::fs::write(vdir.join(&txt_name), &info_txt) {
                 println!("[VIDEO] Không ghi được {}: {}", txt_name, cut(&ex.to_string(), 100));
             }
-            if let Some(fid_folder) = &folder_id {
+            if let Some(fid_folder) = folder_ids.get(game) {
                 let dname = tai_ho_dung_hieu_lam::safe_name(&title, aid, None, Some(300), &author);
                 let desc = format!("{}\n{}\nhttps://www.douyin.com/video/{}", author, title, aid);
                 let mut g = drive_m.lock().unwrap();
@@ -349,8 +361,8 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
             }
             counts.lock().unwrap().ok += 1;
             let shown = if title.is_empty() { aid.to_string() } else { cut(&title, 60) };
-            let dest = if folder_id.is_some() {
-                format!(" -> Drive/video{}", if to_in { " + srtpx/in" } else { "" })
+            let dest = if !folder_ids.is_empty() {
+                format!(" -> Drive/{}{}", GAME_FOLDERS[game], if to_in { " + srtpx/in" } else { "" })
             } else {
                 String::new()
             };
@@ -378,7 +390,7 @@ thấy thư mục do chính chương trình tạo) -> video mới CHỈ vào th�
     });
     let c = counts.lock().unwrap();
     println!(
-        "[VIDEO] Xong: tải mới {}, lỗi {}, chưa kịp {} (hết {} phút - lần sau tự tải tiếp), đã có từ trước {}, bỏ qua không phải Genshin {}.",
+        "[VIDEO] Xong: tải mới {}, lỗi {}, chưa kịp {} (hết {} phút - lần sau tự tải tiếp), đã có từ trước {}, bỏ qua không phải Genshin/HSR/ZZZ {}.",
         c.ok, c.fail, c.late, opts.minutes, skipped, c.skip
     );
     if in_id.is_some() {
