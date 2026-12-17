@@ -471,4 +471,6 @@ impl Drive {
             );
             let res = self.list(&q, "files(id)", 1, None)?;
             match res["files"][0]["id"].as_str() {
+                Some(id) => parente)?;
+            match res["files"][0]["id"].as_str() {
                 Some(id) => parent
