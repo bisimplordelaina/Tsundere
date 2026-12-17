@@ -1,6 +1,3 @@
-//! Google Drive qua REST (không cần thư viện Google). Lỗi Drive KHÔNG làm dừng việc quét.
-//! Đăng nhập: đọc token.json (định dạng authorized_user của Google: token, refresh_token, client_id,
-//! client_secret, token_uri). Bản Rust KHÔNG mở trình duyệt xin quyền lần đầu - hãy tạo token.json trước.
 use anyhow::{anyhow, Result};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -129,7 +126,6 @@ impl Drive {
         Ok(())
     }
 
-    /// Gọi API có kèm token; gặp 401 thì làm mới token và thử lại 1 lần.
     fn send<F>(&mut self, f: F) -> Result<Value>
     where
         F: Fn(&ureq::Agent, &str) -> std::result::Result<ureq::Response, ureq::Error>,
@@ -151,7 +147,6 @@ impl Drive {
         Err(anyhow!("không gọi được Drive"))
     }
 
-    // ------------------------------------------------------------------ API gốc
     pub fn list(&mut self, q: &str, fields: &str, page_size: u32, page_token: Option<&str>) -> Result<Value> {
         let q = q.to_string();
         let fields = fields.to_string();
@@ -243,7 +238,6 @@ impl Drive {
         })
     }
 
-    // ------------------------------------------------------------------ thư mục kết quả
     fn get_or_create_folder(&mut self, name: &str) -> Result<String> {
         let q = format!("name='{}' and mimeType='{}' and trashed=false", esc_q(name), FOLDER_MIME);
         let res = self.list(&q, "files(id)", 1, None)?;
@@ -254,7 +248,6 @@ impl Drive {
         v["id"].as_str().map(|s| s.to_string()).ok_or_else(|| anyhow!("tạo thư mục không trả id"))
     }
 
-    /// True nếu file đã lên Drive; False nếu lỗi / không có file / chưa kết nối.
     pub fn upload(&mut self, path: &Path) -> bool {
         if !self.ok || !path.exists() {
             return false;
@@ -286,7 +279,6 @@ impl Drive {
         }
     }
 
-    /// Chuyển vào THÙNG RÁC các file kết quả cũ (tên bắt đầu bằng prefix), trừ file của lần chạy này.
     pub fn cleanup_old(&mut self, prefix: &str) -> usize {
         if !self.ok {
             return 0;
@@ -322,8 +314,6 @@ impl Drive {
         trashed
     }
 
-    // ------------------------------------------------------------------ video
-    /// Thư mục con 'sandrone' trong thư mục Drive của kết quả (chưa có thì tạo).
     pub fn video_folder(&mut self, name: &str) -> Result<String> {
         let q = format!(
             "name='{}' and mimeType='{}' and '{}' in parents and trashed=false",
@@ -338,8 +328,6 @@ impl Drive {
         v["id"].as_str().map(|s| s.to_string()).ok_or_else(|| anyhow!("tạo thư mục sandrone không trả id"))
     }
 
-    /// aweme_id -> Known của mọi video đã có trong thư mục Drive (đọc appProperties do chính chương trình gắn).
-    /// srtpx = "pending": đã lên thư mục video nhưng CHƯA copy được sang srtpx/in (lần sau copy bù).
     pub fn known_ids(&mut self, folder_id: &str) -> Result<HashMap<String, Known>> {
         let mut ids = HashMap::new();
         let mut page: Option<String> = None;
@@ -390,8 +378,6 @@ impl Drive {
         v["id"].as_str().map(|s| s.to_string()).ok_or_else(|| anyhow!("upload video không trả id"))
     }
 
-    /// Đưa file văn bản nhỏ (.txt) lên thư mục Drive. Gắn `info_for` = aweme_id (KHÔNG dùng `aweme_id`
-    /// nên known_ids bỏ qua nó) để lần quét sau tìm lại và cập nhật.
     pub fn upload_text(&mut self, folder_id: &str, drive_name: &str, text: &str, aweme_id: &str, gio_dang: &str) -> Result<String> {
         let mut meta = json!({"name": drive_name, "parents": [folder_id], "appProperties": {"info_for": aweme_id}});
         if !gio_dang.is_empty() {
@@ -401,7 +387,6 @@ impl Drive {
         v["id"].as_str().map(|s| s.to_string()).ok_or_else(|| anyhow!("upload txt không trả id"))
     }
 
-    /// aweme_id -> (id file, tên file) của các file txt thông tin do chương trình tạo trong thư mục.
     pub fn info_files(&mut self, folder_id: &str) -> Result<HashMap<String, (String, String, String)>> {
         let mut out = HashMap::new();
         let mut page: Option<String> = None;
@@ -430,8 +415,6 @@ impl Drive {
         }
     }
 
-    /// Đổi tên + ghi đè nội dung file txt trong MỘT lần gọi.
-    /// `moc_cu_dung_dong_vao` = mốc RFC 3339 (giờ đăng video) đặt làm modifiedTime để Drive xếp theo giờ đăng.
     pub fn sua_txt_chu_khong_phai_thich(&mut self, id: &str, new_name: &str, text: &str, moc_cu_dung_dong_vao: &str) -> Result<()> {
         let boundary = "tsundere_check_boundary_7f3a9c";
         let mut meta = json!({"name": new_name});
@@ -459,7 +442,6 @@ impl Drive {
         Ok(())
     }
 
-    /// Tìm thư mục Drive theo đường dẫn kiểu "srtpx/in". CHỈ TÌM, không tạo. None nếu không thấy.
     pub fn find_path(&mut self, path: &str) -> Result<Option<String>> {
         let mut parent = "root".to_string();
         for seg in path.trim_matches('/').split('/').filter(|s| !s.is_empty()) {
@@ -471,6 +453,16 @@ impl Drive {
             );
             let res = self.list(&q, "files(id)", 1, None)?;
             match res["files"][0]["id"].as_str() {
-                Some(id) => parente)?;
-            match res["files"][0]["id"].as_str() {
-                Some(id) => parent
+                Some(id) => parent = id.to_string(),
+                None => return Ok(None),
+            }
+        }
+        Ok(if parent == "root" { None } else { Some(parent) })
+    }
+
+    pub fn copy_to_srtpx(&mut self, file_id: &str, in_id: &str, name: &str) -> Result<()> {
+        self.copy_file(file_id, &json!({"name": name, "parents": [in_id]}), "id")?;
+        self.update_meta(file_id, &json!({"appProperties": {"srtpx": "done"}}))?;
+        Ok(())
+    }
+}
