@@ -375,12 +375,16 @@ impl Drive {
         aweme_id: &str,
         description: &str,
         pending_srtpx: bool,
+        gio_dang: &str,
     ) -> Result<String> {
         let mut props = json!({"aweme_id": aweme_id});
         if pending_srtpx {
             props["srtpx"] = json!("pending");
         }
-        let meta = json!({"name": drive_name, "parents": [folder_id], "description": description, "appProperties": props});
+        let mut meta = json!({"name": drive_name, "parents": [folder_id], "description": description, "appProperties": props});
+        if !gio_dang.is_empty() {
+            meta["modifiedTime"] = json!(gio_dang);
+        }
         let data = std::fs::read(path)?;
         let v = self.create_multipart(&meta, &data, "video/mp4", "id")?;
         v["id"].as_str().map(|s| s.to_string()).ok_or_else(|| anyhow!("upload video không trả id"))
@@ -388,8 +392,11 @@ impl Drive {
 
     /// Đưa file văn bản nhỏ (.txt) lên thư mục Drive. Gắn `info_for` = aweme_id (KHÔNG dùng `aweme_id`
     /// nên known_ids bỏ qua nó) để lần quét sau tìm lại và cập nhật.
-    pub fn upload_text(&mut self, folder_id: &str, drive_name: &str, text: &str, aweme_id: &str) -> Result<String> {
-        let meta = json!({"name": drive_name, "parents": [folder_id], "appProperties": {"info_for": aweme_id}});
+    pub fn upload_text(&mut self, folder_id: &str, drive_name: &str, text: &str, aweme_id: &str, gio_dang: &str) -> Result<String> {
+        let mut meta = json!({"name": drive_name, "parents": [folder_id], "appProperties": {"info_for": aweme_id}});
+        if !gio_dang.is_empty() {
+            meta["modifiedTime"] = json!(gio_dang);
+        }
         let v = self.create_multipart(&meta, text.as_bytes(), "text/plain; charset=UTF-8", "id")?;
         v["id"].as_str().map(|s| s.to_string()).ok_or_else(|| anyhow!("upload txt không trả id"))
     }
@@ -424,8 +431,7 @@ impl Drive {
     }
 
     /// Đổi tên + ghi đè nội dung file txt trong MỘT lần gọi.
-    /// `moc_cu_dung_dong_vao` = createdTime của file (RFC 3339): đặt lại modifiedTime về mốc đó để file txt không bị đẩy lên đầu
-    /// danh sách "ngày sửa đổi" và vẫn nằm cạnh video (video và txt được tạo sát nhau).
+    /// `moc_cu_dung_dong_vao` = mốc RFC 3339 (giờ đăng video) đặt làm modifiedTime để Drive xếp theo giờ đăng.
     pub fn sua_txt_chu_khong_phai_thich(&mut self, id: &str, new_name: &str, text: &str, moc_cu_dung_dong_vao: &str) -> Result<()> {
         let boundary = "tsundere_check_boundary_7f3a9c";
         let mut meta = json!({"name": new_name});
@@ -465,8 +471,4 @@ impl Drive {
             );
             let res = self.list(&q, "files(id)", 1, None)?;
             match res["files"][0]["id"].as_str() {
-                Some(id) => parent = id.to_string(),
-                None => return Ok(None),
-            }
-        }
-        Ok(if parent == "root" { None } else { So
+                Some(id) => parent
